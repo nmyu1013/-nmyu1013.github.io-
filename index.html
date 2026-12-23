@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>轉盤</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #dfe9f7;
+        --bg-glow: #ffffff;
+        --ink: #17233c;
+        --muted: #5a6a86;
+        --rim: #17233c;
+        --hub: #ffffff;
+        --spin-bg: #17233c;
+        --spin-ink: #ffffff;
+        --spin-shadow: rgba(23, 35, 60, 0.35);
+        --reset-ink: #8494ae;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1526;
+          --bg-glow: #1d2c4d;
+          --ink: #eef3fc;
+          --muted: #93a5c4;
+          --rim: #e8eef9;
+          --hub: #17233c;
+          --spin-bg: #f2b705;
+          --spin-ink: #17233c;
+          --spin-shadow: rgba(242, 183, 5, 0.3);
+          --reset-ink: #5d6f8f;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body {
+        min-height: 100dvh;
+        font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(ellipse 90% 55% at 50% 0%, var(--bg-glow) 0%, transparent 70%),
+          var(--bg);
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        overflow-x: hidden;
+      }
+      main {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(14px, 3vh, 26px);
+        padding: 28px 20px 20px;
+        position: relative;
+      }
+
+      /* ---------- wheel ---------- */
+      .stage {
+        position: relative;
+        width: min(86vw, 440px);
+        aspect-ratio: 1;
+      }
+      .pointer {
+        position: absolute;
+        top: -6px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 3;
+        width: 0;
+        height: 0;
+        border-left: 17px solid transparent;
+        border-right: 17px solid transparent;
+        border-top: 30px solid var(--rim);
+        filter: drop-shadow(0 3px 3px rgba(0,0,0,0.25));
+        transform-origin: 50% 0;
+      }
+      .pointer::after {
+        content: "";
+        position: absolute;
+        top: -38px;
+        left: -9px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--rim);
+      }
+      .stage.spinning .pointer { animation: tick 0.28s ease-in-out infinite alternate; }
+      @keyframes tick {
+        from { transform: translateX(-50%) rotate(-7deg); }
+        to   { transform: translateX(-50%) rotate(7deg); }
+      }
+      .wheel-wrap {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        box-shadow: 0 24px 50px rgba(10, 18, 38, 0.35), 0 4px 14px rgba(10, 18, 38, 0.25);
+      }
+      svg.wheel {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        will-change: transform;
+      }
+      .seg-name {
+        font-family: inherit;
+        font-weight: 900;
+        font-size: 20px;
+        letter-spacing: 0.01em;
+      }
+      .hub {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 21%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: var(--hub);
+        border: 5px solid var(--rim);
+        z-index: 2;
+        display: grid;
+        place-items: center;
+        font-size: clamp(20px, 6vw, 28px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        user-select: none;
+      }
+
+      /* ---------- result + controls ---------- */
+      .result {
+        min-height: 3.4em;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+      }
+      .result .label {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.35em;
+        text-indent: 0.35em;
+        color: var(--muted);
+      }
+      .result .name {
+        font-size: clamp(30px, 8vw, 42px);
+        font-weight: 900;
+        line-height: 1.15;
+      }
+      .result .name.pop { animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+      @keyframes pop {
+        0% { transform: scale(0.6); opacity: 0; }
+        100% { transform: scale(1); opacity: 1; }
+      }
+      .result .hint { font-size: 17px; font-weight: 500; color: var(--muted); }
+
+      button.spin {
+        font-family: inherit;
+        font-size: 24px;
+        font-weight: 900;
+        letter-spacing: 0.2em;
+        text-indent: 0.2em;
+        color: var(--spin-ink);
+        background: var(--spin-bg);
+        border: none;
+        border-radius: 999px;
+        padding: 16px 64px;
+        min-height: 60px;
+        cursor: pointer;
+        box-shadow: 0 10px 26px var(--spin-shadow);
+        transition: transform 0.12s ease, opacity 0.2s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button.spin:active:not(:disabled) { transform: scale(0.96); }
+      button.spin:disabled { opacity: 0.45; cursor: default; }
+
+      button.reset {
+        position: absolute;
+        right: 10px;
+        bottom: calc(6px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        color: var(--reset-ink);
+        background: none;
+        border: none;
+        padding: 12px 10px;
+        min-height: 36px;
+        min-width: 44px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button.reset:disabled { opacity: 0.4; cursor: default; }
+
+      .confetti {
+        position: fixed;
+        width: 9px;
+        height: 14px;
+        border-radius: 2px;
+        pointer-events: none;
+        z-index: 10;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .stage.spinning .pointer { animation: none; }
+        .result .name.pop { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="stage" id="stage">
+        <div class="pointer" aria-hidden="true"></div>
+        <div class="wheel-wrap">
+          <svg class="wheel" id="wheel" viewBox="0 0 400 400" role="img"
+               aria-label="轉盤：Eric Lo、Norman Song、Stephanus Shou">
+            <!-- segments, clockwise from top: Eric Lo / Stephanus Shou / Norman Song -->
+            <path d="M200,200 L200,8 A192,192 0 0 1 366.3,296 Z" fill="#e94f3d" />
+            <path d="M200,200 L366.3,296 A192,192 0 0 1 33.7,296 Z" fill="#0e9594" />
+            <path d="M200,200 L33.7,296 A192,192 0 0 1 200,8 Z" fill="#f2b705" />
+            <!-- dividers -->
+            <g stroke="#ffffff" stroke-width="5" stroke-linecap="round">
+              <line x1="200" y1="200" x2="200" y2="10" />
+              <line x1="200" y1="200" x2="364.6" y2="295" />
+              <line x1="200" y1="200" x2="35.4" y2="295" />
+            </g>
+            <circle cx="200" cy="200" r="192" fill="none" stroke="var(--rim)" stroke-width="9" />
+            <g id="pegs" fill="#ffffff"></g>
+            <text class="seg-name" x="298" y="146" text-anchor="middle" fill="#ffffff">Eric Lo</text>
+            <text class="seg-name" x="200" y="326" text-anchor="middle" fill="#ffffff">Stephanus Shou</text>
+            <text class="seg-name" x="102" y="146" text-anchor="middle" fill="#3a2c00">Norman Song</text>
+          </svg>
+        </div>
+        <div class="hub" aria-hidden="true">
+          <svg width="46%" height="46%" viewBox="0 0 24 24" fill="#f2b705" aria-hidden="true">
+            <path d="M12 1.8l3.1 6.9 7.5.8-5.6 5.1 1.6 7.4L12 18.2l-6.6 3.8 1.6-7.4L1.4 9.5l7.5-.8z"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="result" aria-live="polite">
+        <div class="hint" id="resultHint">準備好未？㩒掣轉啦</div>
+        <div class="label" id="resultLabel" hidden>結果</div>
+        <div class="name" id="resultName" hidden></div>
+      </div>
+
+      <button class="spin" id="spinBtn" type="button">轉！</button>
+      <button class="reset" id="resetBtn" type="button">reset</button>
+    </main>
+
+    <script>
+      (function () {
+        // Fixed order: Eric Lo -> Norman Song -> Stephanus Shou, then repeat.
+        // segment = which slice of the wheel (clockwise from top) holds that person.
+        var ORDER = [
+          { name: "Eric Lo", segment: 0 },
+          { name: "Norman Song", segment: 2 },
+          { name: "Stephanus Shou", segment: 1 }
+        ];
+        var CONFETTI_COLORS = ["#e94f3d", "#0e9594", "#f2b705", "#4f7ddf", "#e563b8"];
+
+        var stage = document.getElementById("stage");
+        var wheel = document.getElementById("wheel");
+        var spinBtn = document.getElementById("spinBtn");
+        var resetBtn = document.getElementById("resetBtn");
+        var hint = document.getElementById("resultHint");
+        var label = document.getElementById("resultLabel");
+        var nameEl = document.getElementById("resultName");
+
+        var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var next = 0;        // index into ORDER for the next spin
+        var rotation = 0;    // accumulated wheel rotation in degrees
+        var busy = false;
+
+        // Rim pegs.
+        var pegs = document.getElementById("pegs");
+        for (var i = 0; i < 12; i++) {
+          var a = (i * 30 * Math.PI) / 180;
+          var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          c.setAttribute("cx", 200 + 192 * Math.sin(a));
+          c.setAttribute("cy", 200 - 192 * Math.cos(a));
+          c.setAttribute("r", 5.5);
+          pegs.appendChild(c);
+        }
+
+        function setRotation(deg, durationMs) {
+          wheel.style.transition = durationMs
+            ? "transform " + durationMs + "ms cubic-bezier(0.12, 0.75, 0.08, 1)"
+            : "none";
+          wheel.style.transform = "rotate(" + deg + "deg)";
+        }
+
+        function showResult(name) {
+          hint.hidden = true;
+          label.hidden = false;
+          nameEl.hidden = false;
+          nameEl.textContent = name;
+          nameEl.classList.remove("pop");
+          void nameEl.offsetWidth;
+          nameEl.classList.add("pop");
+        }
+
+        function confetti() {
+          if (reducedMotion) return;
+          var rect = stage.getBoundingClientRect();
+          var cx = rect.left + rect.width / 2;
+          var cy = rect.top + rect.height / 2;
+          for (var i = 0; i < 44; i++) {
+            var p = document.createElement("div");
+            p.className = "confetti";
+            p.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+            p.style.left = cx + "px";
+            p.style.top = cy + "px";
+            document.body.appendChild(p);
+            var angle = Math.random() * Math.PI * 2;
+            var dist = 120 + Math.random() * 220;
+            var dx = Math.cos(angle) * dist;
+            var dy = Math.sin(angle) * dist - 90;
+            var spin = (Math.random() * 720 - 360) + "deg";
+            var anim = p.animate(
+              [
+                { transform: "translate(-50%,-50%) rotate(0deg)", opacity: 1 },
+                {
+                  transform:
+                    "translate(calc(-50% + " + dx + "px), calc(-50% + " + (dy + 260) + "px)) rotate(" + spin + ")",
+                  opacity: 0
+                }
+              ],
+              { duration: 1100 + Math.random() * 700, easing: "cubic-bezier(0.15, 0.6, 0.4, 1)" }
+            );
+            anim.onfinish = (function (el) {
+              return function () { el.remove(); };
+            })(p);
+          }
+        }
+
+        spinBtn.addEventListener("click", function () {
+          if (busy) return;
+          busy = true;
+          spinBtn.disabled = true;
+          resetBtn.disabled = true;
+          stage.classList.add("spinning");
+          hint.hidden = false;
+          hint.textContent = "轉緊…";
+          label.hidden = true;
+          nameEl.hidden = true;
+
+          var target = ORDER[next];
+          // Centre of the target slice is at segment*120+60 degrees clockwise
+          // from the top; rotate so it lands under the pointer, with a small
+          // random offset inside the slice so it doesn't stop dead-centre.
+          var offset = (Math.random() * 2 - 1) * 30;
+          var desired = (360 - (target.segment * 120 + 60) + offset + 360) % 360;
+          var current = ((rotation % 360) + 360) % 360;
+          var delta = (desired - current + 360) % 360;
+          var turns = reducedMotion ? 1 : 6;
+          var duration = reducedMotion ? 700 : 5200;
+          rotation += turns * 360 + delta;
+          setRotation(rotation, duration);
+
+          window.setTimeout(function () {
+            stage.classList.remove("spinning");
+            showResult(target.name);
+            confetti();
+            next = (next + 1) % ORDER.length;
+            busy = false;
+            spinBtn.disabled = false;
+            resetBtn.disabled = false;
+          }, duration + 60);
+        });
+
+        resetBtn.addEventListener("click", function () {
+          if (busy) return;
+          busy = true;
+          spinBtn.disabled = true;
+          resetBtn.disabled = true;
+          next = 0;
+          hint.hidden = false;
+          hint.textContent = "準備好未？㩒掣轉啦";
+          label.hidden = true;
+          nameEl.hidden = true;
+          // Wind back to the nearest full turn, then snap the counter to zero.
+          rotation = Math.ceil(rotation / 360) * 360;
+          setRotation(rotation, 600);
+          window.setTimeout(function () {
+            rotation = 0;
+            setRotation(0, 0);
+            busy = false;
+            spinBtn.disabled = false;
+            resetBtn.disabled = false;
+          }, 660);
+        });
+      })();
+    </script>
+  </body>
+</html>
