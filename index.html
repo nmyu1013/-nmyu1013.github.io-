@@ -21,6 +21,7 @@
         --spin-ink: #ffffff;
         --spin-shadow: rgba(23, 35, 60, 0.35);
         --reset-ink: #8494ae;
+        --empty: #ccd8ec;
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -34,6 +35,7 @@
           --spin-ink: #17233c;
           --spin-shadow: rgba(242, 183, 5, 0.3);
           --reset-ink: #5d6f8f;
+          --empty: #1c2a47;
         }
       }
       * { box-sizing: border-box; }
@@ -113,6 +115,7 @@
         font-size: 20px;
         letter-spacing: 0.01em;
       }
+      .seg-name.big { font-size: 26px; }
       .hub {
         position: absolute;
         top: 50%;
@@ -220,21 +223,13 @@
         <div class="wheel-wrap">
           <svg class="wheel" id="wheel" viewBox="0 0 400 400" role="img"
                aria-label="轉盤：Eric Lo、Norman Song、Stephanus Shou">
-            <!-- segments, clockwise from top: Eric Lo / Stephanus Shou / Norman Song -->
-            <path d="M200,200 L200,8 A192,192 0 0 1 366.3,296 Z" fill="#e94f3d" />
-            <path d="M200,200 L366.3,296 A192,192 0 0 1 33.7,296 Z" fill="#0e9594" />
-            <path d="M200,200 L33.7,296 A192,192 0 0 1 200,8 Z" fill="#f2b705" />
-            <!-- dividers -->
-            <g stroke="#ffffff" stroke-width="5" stroke-linecap="round">
-              <line x1="200" y1="200" x2="200" y2="10" />
-              <line x1="200" y1="200" x2="364.6" y2="295" />
-              <line x1="200" y1="200" x2="35.4" y2="295" />
-            </g>
+            <!-- segments are drawn by script: whoever is drawn is removed,
+                 and the people left re-divide the circle -->
+            <g id="segments"></g>
+            <g id="dividers" stroke="#ffffff" stroke-width="5" stroke-linecap="round"></g>
             <circle cx="200" cy="200" r="192" fill="none" stroke="var(--rim)" stroke-width="9" />
             <g id="pegs" fill="#ffffff"></g>
-            <text class="seg-name" x="298" y="146" text-anchor="middle" fill="#ffffff">Eric Lo</text>
-            <text class="seg-name" x="200" y="326" text-anchor="middle" fill="#ffffff">Stephanus Shou</text>
-            <text class="seg-name" x="102" y="146" text-anchor="middle" fill="#3a2c00">Norman Song</text>
+            <g id="labels"></g>
           </svg>
         </div>
         <div class="hub" aria-hidden="true">
@@ -256,13 +251,17 @@
 
     <script>
       (function () {
-        // Fixed order: Eric Lo -> Norman Song -> Stephanus Shou, then repeat.
-        // segment = which slice of the wheel (clockwise from top) holds that person.
-        var ORDER = [
-          { name: "Eric Lo", segment: 0 },
-          { name: "Norman Song", segment: 2 },
-          { name: "Stephanus Shou", segment: 1 }
-        ];
+        // Fixed draw order: Eric Lo -> Norman Song -> Stephanus Shou.
+        // Whoever is drawn is removed from the wheel, so each person comes
+        // up exactly once; reset puts everyone back.
+        var PEOPLE = {
+          "Eric Lo": { color: "#e94f3d", text: "#ffffff" },
+          "Stephanus Shou": { color: "#0e9594", text: "#ffffff" },
+          "Norman Song": { color: "#f2b705", text: "#3a2c00" }
+        };
+        // Slices clockwise from the top, in this order, for whoever is left.
+        var SEGMENT_ORDER = ["Eric Lo", "Stephanus Shou", "Norman Song"];
+        var DRAW_ORDER = ["Eric Lo", "Norman Song", "Stephanus Shou"];
         var CONFETTI_COLORS = ["#e94f3d", "#0e9594", "#f2b705", "#4f7ddf", "#e563b8"];
 
         var stage = document.getElementById("stage");
@@ -274,8 +273,9 @@
         var nameEl = document.getElementById("resultName");
 
         var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        var next = 0;        // index into ORDER for the next spin
-        var rotation = 0;    // accumulated wheel rotation in degrees
+        var remaining = SEGMENT_ORDER.slice(); // people still on the wheel
+        var queue = DRAW_ORDER.slice();        // who comes up next
+        var rotation = 0;                      // accumulated rotation, degrees
         var busy = false;
 
         // Rim pegs.
@@ -289,11 +289,118 @@
           pegs.appendChild(c);
         }
 
+        var SVGNS = "http://www.w3.org/2000/svg";
+
+        function svgEl(name, attrs) {
+          var node = document.createElementNS(SVGNS, name);
+          for (var key in attrs) node.setAttribute(key, attrs[key]);
+          return node;
+        }
+
+        // Point at radius r, deg degrees clockwise from the top.
+        function polar(r, deg) {
+          var a = (deg * Math.PI) / 180;
+          return [200 + r * Math.sin(a), 200 - r * Math.cos(a)];
+        }
+
+        // Draw the wheel for whoever is still on it: equal slices clockwise
+        // from the top, a full circle for the last person, empty when done.
+        function renderWheel() {
+          var segG = document.getElementById("segments");
+          var divG = document.getElementById("dividers");
+          var labG = document.getElementById("labels");
+          segG.textContent = "";
+          divG.textContent = "";
+          labG.textContent = "";
+          var n = remaining.length;
+          wheel.setAttribute(
+            "aria-label",
+            n ? "轉盤：" + remaining.join("、") : "轉盤：抽晒啦"
+          );
+
+          if (n === 0) {
+            var empty = svgEl("circle", { cx: 200, cy: 200, r: 192 });
+            empty.style.fill = "var(--empty)";
+            segG.appendChild(empty);
+            var done = svgEl("text", {
+              x: 200, y: 126, "text-anchor": "middle", "class": "seg-name big"
+            });
+            done.style.fill = "var(--muted)";
+            done.textContent = "抽晒啦";
+            labG.appendChild(done);
+            return;
+          }
+
+          if (n === 1) {
+            var last = PEOPLE[remaining[0]];
+            segG.appendChild(svgEl("circle", {
+              cx: 200, cy: 200, r: 192, fill: last.color
+            }));
+            var lastName = svgEl("text", {
+              x: 200, y: 122, "text-anchor": "middle",
+              "class": "seg-name big", fill: last.text
+            });
+            lastName.textContent = remaining[0];
+            labG.appendChild(lastName);
+            return;
+          }
+
+          var step = 360 / n;
+          remaining.forEach(function (name, idx) {
+            var person = PEOPLE[name];
+            var a0 = idx * step;
+            var p0 = polar(192, a0);
+            var p1 = polar(192, a0 + step);
+            segG.appendChild(svgEl("path", {
+              d: "M200,200 L" + p0[0].toFixed(1) + "," + p0[1].toFixed(1) +
+                 " A192,192 0 " + (step > 180 ? 1 : 0) + " 1 " +
+                 p1[0].toFixed(1) + "," + p1[1].toFixed(1) + " Z",
+              fill: person.color
+            }));
+            var dp = polar(190, a0);
+            divG.appendChild(svgEl("line", {
+              x1: 200, y1: 200, x2: dp[0].toFixed(1), y2: dp[1].toFixed(1)
+            }));
+            var lp = polar(114, a0 + step / 2);
+            var text = svgEl("text", {
+              x: lp[0].toFixed(1), y: (lp[1] + 7).toFixed(1),
+              "text-anchor": "middle", "class": "seg-name", fill: person.text
+            });
+            if (n === 2) {
+              // Half a wheel each: stack first and last name to fit.
+              var parts = name.split(" ");
+              text.setAttribute("y", (lp[1] - 4).toFixed(1));
+              var first = svgEl("tspan", { x: lp[0].toFixed(1) });
+              first.textContent = parts[0];
+              var rest = svgEl("tspan", { x: lp[0].toFixed(1), dy: 26 });
+              rest.textContent = parts.slice(1).join(" ");
+              text.appendChild(first);
+              text.appendChild(rest);
+            } else {
+              text.textContent = name;
+            }
+            labG.appendChild(text);
+          });
+        }
+
         function setRotation(deg, durationMs) {
           wheel.style.transition = durationMs
             ? "transform " + durationMs + "ms cubic-bezier(0.12, 0.75, 0.08, 1)"
             : "none";
           wheel.style.transform = "rotate(" + deg + "deg)";
+        }
+
+        // Wind the wheel back upright so the remaining names read straight,
+        // then snap the counter to zero.
+        function recenter(done) {
+          var dur = reducedMotion ? 0 : 550;
+          rotation = Math.ceil(rotation / 360) * 360;
+          setRotation(rotation, dur);
+          window.setTimeout(function () {
+            rotation = 0;
+            setRotation(0, 0);
+            done();
+          }, dur + 40);
         }
 
         function showResult(name) {
@@ -340,8 +447,10 @@
           }
         }
 
+        renderWheel();
+
         spinBtn.addEventListener("click", function () {
-          if (busy) return;
+          if (busy || remaining.length === 0) return;
           busy = true;
           spinBtn.disabled = true;
           resetBtn.disabled = true;
@@ -351,12 +460,16 @@
           label.hidden = true;
           nameEl.hidden = true;
 
-          var target = ORDER[next];
-          // Centre of the target slice is at segment*120+60 degrees clockwise
-          // from the top; rotate so it lands under the pointer, with a small
-          // random offset inside the slice so it doesn't stop dead-centre.
-          var offset = (Math.random() * 2 - 1) * 30;
-          var desired = (360 - (target.segment * 120 + 60) + offset + 360) % 360;
+          var targetName = queue[0];
+          var segment = remaining.indexOf(targetName);
+          var step = 360 / remaining.length;
+          // Centre of the target slice, degrees clockwise from the top;
+          // rotate so it lands under the pointer, with a small random
+          // offset inside the slice so it doesn't stop dead-centre.
+          var centre = segment * step + step / 2;
+          var offsetRange = remaining.length === 1 ? 50 : Math.min(35, step / 2 - 30);
+          var offset = (Math.random() * 2 - 1) * offsetRange;
+          var desired = (360 - centre + offset + 360) % 360;
           var current = ((rotation % 360) + 360) % 360;
           var delta = (desired - current + 360) % 360;
           var turns = reducedMotion ? 1 : 6;
@@ -366,12 +479,27 @@
 
           window.setTimeout(function () {
             stage.classList.remove("spinning");
-            showResult(target.name);
+            showResult(targetName);
             confetti();
-            next = (next + 1) % ORDER.length;
-            busy = false;
-            spinBtn.disabled = false;
-            resetBtn.disabled = false;
+            queue.shift();
+            remaining = remaining.filter(function (name) {
+              return name !== targetName;
+            });
+            // Let the result sit under the pointer for a moment, then take
+            // that person off the wheel; the rest re-divide the circle.
+            window.setTimeout(function () {
+              renderWheel();
+              recenter(function () {
+                busy = false;
+                resetBtn.disabled = false;
+                if (remaining.length === 0) {
+                  spinBtn.textContent = "抽晒啦";
+                  spinBtn.disabled = true;
+                } else {
+                  spinBtn.disabled = false;
+                }
+              });
+            }, reducedMotion ? 300 : 1000);
           }, duration + 60);
         });
 
@@ -380,21 +508,19 @@
           busy = true;
           spinBtn.disabled = true;
           resetBtn.disabled = true;
-          next = 0;
+          remaining = SEGMENT_ORDER.slice();
+          queue = DRAW_ORDER.slice();
+          renderWheel();
+          spinBtn.textContent = "轉！";
           hint.hidden = false;
           hint.textContent = "準備好未？㩒掣轉啦";
           label.hidden = true;
           nameEl.hidden = true;
-          // Wind back to the nearest full turn, then snap the counter to zero.
-          rotation = Math.ceil(rotation / 360) * 360;
-          setRotation(rotation, 600);
-          window.setTimeout(function () {
-            rotation = 0;
-            setRotation(0, 0);
+          recenter(function () {
             busy = false;
             spinBtn.disabled = false;
             resetBtn.disabled = false;
-          }, 660);
+          });
         });
       })();
     </script>
